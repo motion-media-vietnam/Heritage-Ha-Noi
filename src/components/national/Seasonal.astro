@@ -1,0 +1,131 @@
+---
+import Photo from './Photo.astro';
+import Icon from '../shared/Icon.astro';
+import { destinationSearchIndex } from '../../data/destinations/search-index';
+import { nationalDestinations } from '../../data/national/map';
+import { editorialSeason, previewSeasonalCampaign, seasonalCampaigns, type SeasonalArtwork } from '../../data/national/seasonal';
+import { translate, ui, type Language } from '../../data/national/locale';
+import { seasonalPreviewMode, selectSeasonal, type SeasonalMode } from '../../lib/seasonal-selection';
+
+interface Props { lang: Language; today: string }
+const { lang, today } = Astro.props;
+const t = (value: Parameters<typeof translate>[0]) => translate(value, lang);
+const preview = import.meta.env.DEV && Astro.url.pathname.replace(/\/$/, '') === '/national-preview';
+const mode = seasonalPreviewMode(Astro.url.searchParams.get('seasonal'), preview);
+const selection = selectSeasonal(mode, seasonalCampaigns, today, preview ? previewSeasonalCampaign : undefined);
+const sponsor = selection.mode === 'sponsored' ? selection : undefined;
+const campaign: SeasonalArtwork | undefined = sponsor?.campaign;
+const editorialPhoto = {
+  ...editorialSeason.artwork,
+  alt: [
+    `${editorialSeason.destination[0]} · ${editorialSeason.title[0]}. ${editorialSeason.artwork.alt[0]}.`,
+    `${editorialSeason.destination[1]} · ${editorialSeason.title[1]}. ${editorialSeason.artwork.alt[1]}.`,
+  ] as const,
+};
+const options = [
+  { id: 'auto', label: ui.auto },
+  { id: 'sponsored', label: ['Khung tài trợ', 'Sponsored'] },
+  { id: 'editorial', label: ui.editorial },
+] as const;
+function modeHref(id: SeasonalMode) {
+  const query = new URLSearchParams(Astro.url.searchParams);
+  if (id === 'auto') query.delete('seasonal'); else query.set('seasonal', id);
+  return Astro.url.pathname + (query.size ? '?' + query : '') + '#seasonal';
+}
+const stops = (campaign?.stops ?? []).flatMap(stop => {
+  if (stop.kind === 'area') {
+    const area = nationalDestinations.find(item => item.id === stop.id);
+    return area ? [{ ...stop, name: area.name, href: '#destination-' + area.id }] : [];
+  }
+  const place = destinationSearchIndex.find(item => item.id === stop.id && item.type !== 'destination');
+  return place ? [{ ...stop, name: lang === 'en' ? place.nameEn : place.nameVi, href: '#place-' + place.id }] : [];
+}).slice(0, 3);
+---
+<section id="seasonal" class="n-seasonal n-section" aria-labelledby="seasonal-title" data-seasonal-mode={selection.mode}>
+  <div class="n-seasonal-layout n-shell">
+    <div class="n-section-top n-seasonal-heading">
+      <div>
+        <p class="n-eyebrow"><span>03</span> · SEASONAL DESTINATIONS</p>
+        <h2 id="seasonal-title">{t(campaign?.title ?? editorialSeason.name)}</h2>
+      </div>
+      {preview && <nav class="n-mode-switch" aria-label={t(['Chế độ duyệt Seasonal Destinations', 'Seasonal Destinations preview mode'])}>
+        {options.map(option => <a href={modeHref(option.id)} aria-current={mode === option.id ? 'true' : undefined}>{t(option.label)}</a>)}
+      </nav>}
+    </div>
+    {sponsor ? (
+      <>
+        <p class="n-caption n-seasonal-credit">{t(sponsor.demo ? ['Bản duyệt nội bộ · Chờ duyệt', 'Internal preview · Pending approval'] : ['Nội dung tài trợ', 'Sponsored content'])}</p>
+        <a class="n-seasonal-sponsor" data-heritage-chat-zone="immersive" href={sponsor.campaign.bookingUrl} aria-label={`Booking · ${t(sponsor.campaign.title)}`}>
+          <Photo photo={sponsor.campaign.artwork} {lang} sizes="100vw" />
+          <span class="n-button n-button-light n-seasonal-booking">Booking <Icon name="arrow" size={16} /></span>
+        </a>
+      </>
+    ) : (
+      <div class="n-seasonal-editorial" data-heritage-chat-zone="content">
+        <Photo photo={editorialPhoto} {lang} sizes="(min-width: 1440px) 1320px, 94vw" />
+        <div class="n-seasonal-editorial-actions">
+          <a class="n-button n-button-light" href={editorialSeason.guideUrl}>{t(['Đọc Heritage Guide TP.HCM', 'Read the Ho Chi Minh City guide'])}<Icon name="arrow" size={16} /></a>
+          <a class="n-seasonal-original" href={editorialPhoto.src} target="_blank" rel="noopener">{t(['Mở ảnh gốc để quét QR', 'Open original image to scan the QR code'])}</a>
+        </div>
+      </div>
+    )}
+    {sponsor && <div id="seasonal-selection" class="n-seasonal-discovery">
+      <p class="n-eyebrow">{t(ui.seasonal)}</p>
+      <ul>
+        {stops.map(stop => (
+          <li>
+            <a href={stop.href}>
+              <span class="n-seasonal-thumb" aria-hidden="true">
+                {stop.photo ? <Photo photo={stop.photo} {lang} sizes="60px" decorative /> : <Icon name="pin" size={19} />}
+              </span>
+              <span class="n-seasonal-stop"><strong>{stop.name}</strong>{stop.teaser && <small>{t(stop.teaser)}</small>}</span>
+              <span class="n-seasonal-stop-link">{t(['Khám phá', 'Explore'])} <Icon name="arrow" size={15} /></span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>}
+  </div>
+</section>
+
+<style>
+  .n-seasonal-layout { padding-block: clamp(30px, 4vw, 58px); }
+  .n-seasonal-heading { margin-bottom: 20px; gap: 16px; }
+  .n-seasonal .n-seasonal-heading h2 {
+    margin: 8px 0 0; max-width: none; font-size: clamp(28px, 3.2vw, 46px); line-height: 1.14; letter-spacing: -.035em;
+  }
+  .n-seasonal-credit { margin-bottom: 8px; color: var(--n-muted); font-size: 9px; }
+  .n-seasonal-sponsor { position: relative; isolation: isolate; }
+  .n-seasonal[data-seasonal-mode="sponsored"] { container-type: inline-size; }
+  .n-seasonal-sponsor { display: block; margin-inline: calc((100% - 100cqw) / 2); }
+  .n-seasonal-sponsor:focus-visible { outline: 2px solid var(--national-gold-text); outline-offset: -3px; }
+  .n-seasonal-sponsor > :global(img) { display: block; width: 100%; height: auto; }
+  .n-seasonal-sponsor .n-seasonal-booking {
+    position: absolute; z-index: 1; top: 33.2%; left: 64%; translate: -50% 0;
+    min-height: 44px; padding: 8px clamp(12px, 1.7vw, 22px); gap: 13px;
+    font-size: clamp(9px, .9vw, 11px); white-space: nowrap;
+  }
+  .n-seasonal-editorial > :global(img) { display: block; width: 100%; height: auto; }
+  .n-seasonal-editorial-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 16px; }
+  .n-seasonal-original { display: inline-flex; align-items: center; min-height: 44px; color: #365e55; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; }
+  .n-seasonal-discovery { margin-top: clamp(16px, 2vw, 26px); }
+  .n-seasonal-discovery ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; padding: 0; margin: 8px 0 0; list-style: none; }
+  .n-seasonal-discovery li { border-top: 1px solid var(--n-line); }
+  .n-seasonal-discovery li > a { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .n-seasonal-thumb {
+    display: grid; place-items: center; width: 60px; height: 44px; flex: 0 0 auto; overflow: hidden;
+    color: #536d63; background: #e8ede3;
+  }
+  .n-seasonal-thumb :global(img) { width: 100%; height: 100%; object-fit: cover; }
+  .n-seasonal-stop { flex: 1; min-width: 0; }
+  .n-seasonal-stop strong { display: block; font: 400 clamp(17px, 1.5vw, 21px)/1.2 var(--n-serif); }
+  .n-seasonal-stop small { display: block; color: var(--n-muted); font-size: 11px; line-height: 1.4; }
+  .n-seasonal-stop-link { display: inline-flex; align-items: center; gap: 6px; color: #365e55; font-size: 9px; white-space: nowrap; }
+  .n-seasonal-discovery li > a:hover .n-seasonal-stop-link { text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 620px) {
+    .n-seasonal-heading { align-items: start; flex-direction: column; }
+    .n-seasonal-sponsor::after { content: ''; position: absolute; inset: auto 0 0; height: 54px; background: linear-gradient(transparent, #292b2166); }
+    .n-seasonal-sponsor .n-seasonal-booking { top: auto; bottom: 5px; left: 50%; }
+    .n-seasonal-discovery ul { grid-template-columns: 1fr; padding-inline-end: 28px; }
+  }
+</style>
